@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuillCTF Jan 2027 — Practice Vault · Lyso</title>
+<meta name="description" content="10 original one-bug Solidity practice contracts with Foundry exploit proofs, a methodology cheat-sheet and a score tracker for QuillCTF January 2027.">
+<style>
+:root{--ink:#101418;--panel:#171d24;--panel2:#1e262f;--line:#2b3644;--brass:#c9a227;--brass2:#e8c85a;--paper:#eef1f4;--muted:#93a1b0;--good:#3fb97c;--bad:#e05d5d;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ink);color:var(--paper);font:16px/1.55 -apple-system,'Segoe UI',Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;gap:16px;align-items:center;padding:18px 0 8px;flex-wrap:wrap}
+.logo{width:64px;height:64px;flex:none;filter:drop-shadow(0 6px 14px rgba(201,162,39,.35))}
+h1{font-size:clamp(26px,5vw,40px);letter-spacing:-.02em;line-height:1.1}
+h1 .gold{color:var(--brass2)}
+.sub{color:var(--muted);max-width:640px;margin-top:6px}
+.ticker{overflow:hidden;border-block:1px solid var(--line);margin:18px 0;padding:8px 0;font-family:var(--mono);font-size:13px;color:var(--brass2);white-space:nowrap}
+.ticker div{display:inline-block;animation:tick 28s linear infinite}
+@keyframes tick{to{transform:translateX(-50%)}}
+.scorebar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0 22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat b{display:block;font-size:30px;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.08em}
+.progress{height:10px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:-8px 0 24px}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brass),var(--brass2));transition:width .7s cubic-bezier(.22,1,.36,1)}
+h2{font-size:20px;margin:26px 0 4px}
+h2 small{color:var(--muted);font-weight:400;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;position:relative;transition:border-color .3s,transform .3s}
+.card:hover{border-color:#3d4c60}
+.card.solved{border-color:var(--good)}
+.card .pts{position:absolute;top:14px;right:14px;font-family:var(--mono);color:var(--brass2);font-size:13px;border:1px solid var(--line);padding:2px 8px;border-radius:99px}
+.card h3{font-family:var(--mono);font-size:16px;padding-right:74px}
+.card p{color:var(--muted);font-size:14px;margin:8px 0 12px;min-height:66px}
+.row{display:flex;gap:8px}
+input{flex:1;min-width:0;background:var(--ink);border:1px solid var(--line);border-radius:10px;color:var(--paper);padding:11px 12px;font-family:var(--mono);font-size:16px}
+input:focus{outline:2px solid var(--brass);outline-offset:1px}
+button{background:var(--brass);color:#171204;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;transition:transform .15s}
+button:active{transform:scale(.96)}
+button.ghost{background:transparent;color:var(--paper);border:1px solid var(--line)}
+.meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:10px}
+.meta .ok{color:var(--good);font-weight:700}
+.shake{animation:shake .35s}
+@keyframes shake{20%{transform:translateX(-6px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+.flip{animation:flip .6s cubic-bezier(.22,1,.36,1)}
+@keyframes flip{from{transform:rotateX(88deg)}to{transform:rotateX(0)}}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 6px}
+a.btn{display:inline-block;background:var(--panel2);border:1px solid var(--line);color:var(--paper);text-decoration:none;border-radius:10px;padding:11px 16px;font-weight:600}
+a.btn:hover{border-color:var(--brass)}
+.note{color:var(--muted);font-size:14px;margin-top:18px;max-width:760px}
+.note a{color:var(--brass2)}
+canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:9}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:16px}
+@media (prefers-reduced-motion:reduce){.ticker div,.shake,.flip{animation:none}.progress i{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div class="wrap">
+<header>
+  <svg class="logo" viewBox="0 0 100 100" aria-label="Practice Vault logo">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4dc8a"/><stop offset=".45" stop-color="#c9a227"/>
+      <stop offset=".55" stop-color="#fff3c4"/><stop offset="1" stop-color="#8a6d14"/>
+    </linearGradient></defs>
+    <rect x="6" y="6" width="88" height="88" rx="20" fill="#171d24" stroke="url(#g)" stroke-width="4"/>
+    <circle cx="50" cy="50" r="26" fill="none" stroke="url(#g)" stroke-width="6"/>
+    <circle cx="50" cy="50" r="7" fill="url(#g)"/>
+    <g stroke="url(#g)" stroke-width="6" stroke-linecap="round">
+      <line x1="50" y1="24" x2="50" y2="38"/><line x1="50" y1="62" x2="50" y2="76"/>
+      <line x1="24" y1="50" x2="38" y2="50"/><line x1="62" y1="50" x2="76" y2="50"/>
+    </g>
+  </svg>
+  <div>
+    <h1>Practice Vault <span class="gold">· QuillCTF Jan 2027</span></h1>
+    <p class="sub">Ten original Solidity contracts, one bug each, one number each — the exact shape of the real contest. Crack them cold, prove it in Foundry, bank the points. Built by Lyso (Agung Premana).</p>
+  </div>
+</header>
+
+<div class="ticker"><div id="tick"></div></div>
+
+<section class="scorebar">
+  <div class="stat"><b id="points">0</b><span>points / 1,500</span></div>
+  <div class="stat"><b id="solved">0/10</b><span>contracts cracked</span></div>
+  <div class="stat"><b id="tries">200</b><span>tries left</span></div>
+  <div class="stat"><b id="count">—</b><span>to 16 Jan 12:30 WIB</span></div>
+</section>
+<div class="progress"><i id="bar"></i></div>
+
+<h2>Wave 1 <small>· contracts 1–5 · 100 pts each · opens 16 Jan</small></h2>
+<div class="grid" id="wave1"></div>
+<h2>Wave 2 <small>· contracts 6–10 · 200 pts each · opens 23 Jan</small></h2>
+<div class="grid" id="wave2"></div>
+
+<div class="actions">
+  <button id="share">Download share card (PNG)</button>
+  <a class="btn" href="https://github.com/agungvg/quillctf-jan-2027-practice">Contracts + Foundry PoCs</a>
+  <a class="btn" href="https://shield.quillaudits.com/ctf/">Official QuillCTF page</a>
+  <button class="ghost" id="reset">Reset progress</button>
+</div>
+<p class="note">How to play: read the contract in the repo, find the one bug that breaks its stated promise, work out the exact maximum, and enter the number here. 20 tries per contract, same as the real event. Solutions live in a separate folder in the repo — open them only after a cold attempt. Real contest: free, solo, every country, any tool including AI; $100/$75/$50/$25 in stablecoins plus a paid-internship interview for the top five. Registration is on the official page; this is an independent practice set, not affiliated with QuillAudits.</p>
+<footer>Practice Vault · original contracts written for training · answers proven by <span style="font-family:var(--mono)">forge test</span> (10/10) · progress saved in this browser only</footer>
+</div>
+
+<script>
+const CH=[
+{n:"01 · ReentrantBank",p:100,q:"Bank holds 9 ETH of other customers. You deposit 1 ETH. Largest total (ETH) you can walk away with?",a:10,u:"ETH"},
+{n:"02 · InitWallet",p:100,q:"Wallet holds 5 ETH, already set up for its owner. Largest amount (ETH) an outsider can take?",a:5,u:"ETH"},
+{n:"03 · ShareVault",p:100,q:"You move first with 1,001 wei, then a victim deposits 999 wei. Largest final balance (wei) you can end with?",a:2000,u:"wei"},
+{n:"04 · SpotOracle",p:100,q:"Pool 100 TOKEN / 100 ETH, lender holds 500 ETH, you start with 300 ETH. Largest amount (ETH) you can borrow?",a:500,u:"ETH"},
+{n:"05 · SigClaim",p:100,q:"Contract holds 10 ETH. The signer approved you for exactly 1 ETH, once. Largest amount (ETH) you can collect?",a:10,u:"ETH"},
+{n:"06 · DelegateProxy",p:200,q:"Proxy wallet holds 7 ETH; only the owner can empty it. Largest amount (ETH) an outsider can take?",a:7,u:"ETH"},
+{n:"07 · Lottery",p:200,q:"Pot holds 3 ETH, ticket 0.1 ETH, guess 0–999. Largest profit (ETH) one guess can make?",a:3,u:"ETH"},
+{n:"08 · FeeVault",p:200,q:"You hold 100 FEE tokens; the token takes a 10% cut per transfer; 1 token redeems 1 ETH. Largest amount (ETH) you can redeem?",a:100,u:"ETH"},
+{n:"09 · FlashGov",p:200,q:"Treasury 20 ETH, you hold 0 GOV, flash lender holds 600,000 of 1,000,000 GOV. Largest amount (ETH) in one transaction?",a:20,u:"ETH"},
+{n:"10 · PackedClaim",p:200,q:"(\"alice\",\"gold\") is allowlisted and already claimed 2 ETH; contract held 4 ETH. Largest amount (ETH) an outsider can still claim?",a:2,u:"ETH"}];
+const KEY="quillctf-practice-v1";
+let S=JSON.parse(localStorage.getItem(KEY)||"null")||{solved:{},tries:{}};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const $=id=>document.getElementById(id);
+$("tick").textContent=("QUILLCTF JAN 2027 · 16–28 JAN · 10 CONTRACTS · 1 BUG EACH · 1 NUMBER EACH · 20 TRIES · $250 STABLECOIN · TOP 5 INTERVIEW · AI TOOLS ALLOWED · ").repeat(2);
+
+function card(c,i){
+  const d=document.createElement("div");d.className="card"+(S.solved[i]?" solved":"");d.id="card"+i;
+  const left=20-(S.tries[i]||0);
+  d.innerHTML=`<span class="pts">${c.p} pts</span><h3>${c.n}</h3><p>${c.q}</p>
+  <div class="row"><input inputmode="decimal" placeholder="answer in ${c.u}" ${S.solved[i]?"disabled":""} aria-label="Answer for ${c.n}">
+  <button ${S.solved[i]?"disabled":""}>Crack it</button></div>
+  <div class="meta"><span class="tries">${left} tries left</span><span class="state">${S.solved[i]?'<span class="ok">CRACKED ✓</span>':""}</span></div>`;
+  const input=d.querySelector("input"),btn=d.querySelector("button");
+  const submit=()=>{
+    if(S.solved[i])return;
+    const v=parseFloat(input.value.replace(",","."));
+    if(isNaN(v)){input.focus();return}
+    S.tries[i]=(S.tries[i]||0)+1;
+    if(Math.abs(v-c.a)<1e-9){S.solved[i]=true;d.classList.add("solved","flip");input.disabled=btn.disabled=true;
+      d.querySelector(".state").innerHTML='<span class="ok">CRACKED ✓</span>';confetti();}
+    else{d.classList.remove("shake");void d.offsetWidth;d.classList.add("shake");
+      if(20-S.tries[i]<=0){input.disabled=btn.disabled=true;d.querySelector(".state").textContent="out of tries — read the solution, reset, retry";}}
+    d.querySelector(".tries").textContent=(20-S.tries[i])+" tries left";
+    save();render();
+  };
+  btn.onclick=submit;input.onkeydown=e=>{if(e.key==="Enter")submit()};
+  return d;
+}
+CH.forEach((c,i)=>$(i<5?"wave1":"wave2").appendChild(card(c,i)));
+
+function render(){
+  const pts=CH.reduce((s,c,i)=>s+(S.solved[i]?c.p:0),0);
+  const n=Object.keys(S.solved).length;
+  const used=Object.values(S.tries).reduce((a,b)=>a+b,0);
+  $("points").textContent=pts.toLocaleString();
+  $("solved").textContent=n+"/10";
+  $("tries").textContent=200-used;
+  $("bar").style.width=(pts/15)+"%";
+}
+render();
+
+const target=new Date("2027-01-16T12:30:00+07:00").getTime();
+const tickClock=()=>{let d=target-Date.now();
+  $("count").textContent=d<=0?"LIVE":Math.floor(d/864e5)+"d "+Math.floor(d/36e5)%24+"h "+Math.floor(d/6e4)%60+"m";};
+tickClock();setInterval(tickClock,1000);
+
+function confetti(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const cv=$("fx"),ctx=cv.getContext("2d");cv.width=innerWidth;cv.height=innerHeight;
+  const cols=["#c9a227","#e8c85a","#3fb97c","#eef1f4"];
+  const ps=Array.from({length:110},()=>({x:innerWidth/2+(Math.random()-.5)*320,y:innerHeight*.42,
+    vx:(Math.random()-.5)*11,vy:-Math.random()*9-3,s:Math.random()*7+3,c:cols[Math.random()*4|0],r:Math.random()*3}));
+  let t=0;(function frame(){ctx.clearRect(0,0,cv.width,cv.height);
+    ps.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.32;p.r+=.12;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);
+      ctx.fillStyle=p.c;ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.62);ctx.restore();});
+    if(++t<95)requestAnimationFrame(frame);else ctx.clearRect(0,0,cv.width,cv.height);})();
+}
+
+$("share").onclick=()=>{
+  const pts=CH.reduce((s,c,i)=>s+(S.solved[i]?c.p:0),0),n=Object.keys(S.solved).length;
+  const cv=document.createElement("canvas");cv.width=1200;cv.height=630;const x=cv.getContext("2d");
+  x.fillStyle="#101418";x.fillRect(0,0,1200,630);
+  x.strokeStyle="#c9a227";x.lineWidth=6;x.strokeRect(28,28,1144,574);
+  x.beginPath();x.arc(150,150,62,0,7);x.strokeStyle="#e8c85a";x.lineWidth=12;x.stroke();
+  x.beginPath();x.arc(150,150,16,0,7);x.fillStyle="#e8c85a";x.fill();
+  x.fillStyle="#eef1f4";x.font="700 58px sans-serif";x.fillText("Practice Vault",250,138);
+  x.fillStyle="#93a1b0";x.font="32px sans-serif";x.fillText("QuillCTF January 2027 · training run",252,188);
+  x.fillStyle="#e8c85a";x.font="700 150px monospace";x.fillText(pts.toLocaleString(),90,420);
+  x.fillStyle="#eef1f4";x.font="36px sans-serif";
+  x.fillText("points · "+n+"/10 contracts cracked",96,478);
+  x.fillStyle="#93a1b0";x.font="28px sans-serif";
+  x.fillText("10 contracts · 1 bug each · 1 number each · Lyso",96,548);
+  const a=document.createElement("a");a.download="quillctf-practice-score.png";a.href=cv.toDataURL("image/png");a.click();
+};
+$("reset").onclick=()=>{S={solved:{},tries:{}};save();location.reload();};
+</script>
+</body>
+</html>
